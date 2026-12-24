@@ -24,7 +24,7 @@ published: true
 | :--- | :--- |
 | **初期侵入の発生日** | 2026年12月13日（ソフトウェアテスト結果管理サービスへの侵入・認証情報取得）[[1]][ref-1] |
 | **GitHub上の不正活動日時** | 2026年12月14日 18:45〜19:00 UTC[[3]][ref-3] |
-| **侵害されたアカウント** | `fcostaoliveira`、`reouvensmadja`（Redisエンジニア2名のGitHubアカウント）[[2]][ref-2] |
+| **侵害されたアカウント** | Redisエンジニア2名のGitHubアカウント（本記事では従業員A・従業員Bと表記）[[2]][ref-2] |
 | **標的となった公開リポジトリ** | 9リポジトリ（ワークフロー投入）＋1リポジトリ（ブランチ作成・削除のみ）[[3]][ref-3] |
 | **内部リポジトリへの影響** | 不正ワークフローが実行され、ジョブ出力およびファイル書き出しにより限定的な認証情報が露出[[1]][ref-1] |
 | **顧客データへの影響** | サードパーティサービス経由のエントリーレベルDB 26件のバックアップデータ（8.4 MB）が流出（対象顧客へ連絡済み、他ティアへの影響なし） |
@@ -43,7 +43,7 @@ StepSecurityが14のRedis関連Organization配下を調査した結果、侵害�
 | **`RedisJSON/jsonpath_rs`** | Rustクレート（crates.ioで公開） | 悪意あるワークフローがプッシュされた。`CARGO_REGISTRY_TOKEN` は2022年（スコープ付きトークン導入前）に利用されていた個人アカウントのトークンの可能性があり、同一所有者の `redis-module` クレートにも波及する懸念が指摘されている |
 | **`redis/docs`** | Redis公式ドキュメント | 悪意あるワークフローがプッシュされた。`RC_API_KEY`（Redis Cloud APIキー）や `DOCS_APP_PRIVATE_KEY` が環境外に設定されていた |
 | **`redis/vector-db-benchmark`** / **`redis/redis-benchmarks-specification`** / **`RediSearch/ftsb`** | ベンチマークツール群 | 悪意あるワークフローがプッシュされた。`vector-db-benchmark` では保護のない `staging` 環境が標的となった（`build` 環境はブランチ規則によりブロック）。`DOCKER_PASSWORD` や `PYPI_TOKEN` 等が環境外に存在した |
-| **`RedisLabs/terraform-provider-rediscloud`** | Redis Cloud向けTerraformプロバイダー | 悪意あるワークフロー自体はプッシュされなかったものの、2つ目の侵害アカウント（`reouvensmadja`）によるブランチ作成・削除が3回行われた。また同アカウントのタグプッシュにより `v2.21.0` のリリースが起動されている[[2]][ref-2] |
+| **`RedisLabs/terraform-provider-rediscloud`** | Redis Cloud向けTerraformプロバイダー | 悪意あるワークフロー自体はプッシュされなかったものの、2つ目の侵害アカウント（従業員B）によるブランチ作成・削除が3回行われた。また同アカウントのタグプッシュにより `v2.21.0` のリリースが起動されている[[2]][ref-2] |
 
 なお、Redis 8系の公式Dockerイメージにはビルド方式の違いがある。`redis:8.2`、`8.4`、`8.6`、`8.8` はビルド時に `BUILD_WITH_MODULES=yes` を用いてRediSearch・RedisJSON・RedisTimeSeriesをGitタグ指定でcloneする構成であり、3リポジトリにはタグ保護ルールセットが設定されていなかった（なお、今回の事案で既存タグの移動や削除は確認されておらず、すべてのモジュールタグは攻撃前のコミットを指したままである）。一方、`redis:8`（`8.12.2`）および `8.10.5` はSHA-256ハッシュで固定されたリリースのtarballを使用する構成である[[3]][ref-3]。
 
@@ -64,7 +64,7 @@ Redis社およびセキュリティベンダー2社による検証結果は以�
 
 - **ソフトウェア配布ストレージ・Docker Hub**: Redis Softwareの配布ストレージでは攻撃者による読み取りはあったものの、12月14日の監査ログ上で書き込みや削除は確認されていない。Docker Hub（`redis` および `redislabs` Organization）についても12月15日 04:55 UTCまでのログに攻撃者の活動は確認されていない[[1]][ref-1]。
 - **`packages.redis.io`・S3・各種レジストリ**: StepSecurityの12月16日 09:15 UTC時点の調査では、12月8日以降の新たなAPT/RPMインデックス更新はなく、S3バケット `redismodules` へ12月14日 18:00 UTC以降に書き込まれた334ファイルもすべて通常のCI実行と一致していた（その後、12月16日 18:00 UTCまでにRedis社が新鍵で `packages.redis.io` を再署名した[[1]][ref-1]）。crates.ioの `jsonpath_rs` も2022年4月10日公開の `0.0.3` から更新されていない[[7]][ref-7]。また `redis/redis` 本体の最新リリースも2026年12月8日公開の `8.12.2` のままである[[8]][ref-8]。
-- **`RedisLabs/terraform-provider-rediscloud` v2.21.0**: 侵害時間帯の12月14日 18:56:07 UTCに `github-actions[bot]` により公開された[[6]][ref-6]。このリリースは18:38 UTCにマージされたPR #1237を起点とし、v2.20.0と同一のGPG鍵で署名され変更内容も通常のものであるが、18:48:27 UTCにワークフローを起動したタグプッシュ自体は侵害アカウントの `reouvensmadja` から行われていた[[3]][ref-3]。公開記録からは正当なエンジニア本人による操作か攻撃者による操作かを判別できず、Redis社はソースコードおよびビルド記録との照合検証を継続している[[1]][ref-1]。
+- **`RedisLabs/terraform-provider-rediscloud` v2.21.0**: 侵害時間帯の12月14日 18:56:07 UTCに `github-actions[bot]` により公開された[[6]][ref-6]。このリリースは18:38 UTCにマージされたPR #1237を起点とし、v2.20.0と同一のGPG鍵で署名され変更内容も通常のものであるが、18:48:27 UTCにワークフローを起動したタグプッシュ自体は侵害アカウントである従業員Bから行われていた[[3]][ref-3]。公開記録からは正当なエンジニア本人による操作か攻撃者による操作かを判別できず、Redis社はソースコードおよびビルド記録との照合検証を継続している[[1]][ref-1]。
 
 ## インシデントの時系列
 
@@ -74,14 +74,14 @@ Redis社公式発表およびAikido Security・StepSecurityの調査から判明
 | :--- | :--- |
 | **2026/12/13** | 攻撃者がRedis社のソフトウェアテスト結果管理サービスへ侵入し、侵害したアクセスキーを用いて保存されていた認証情報を読み取る[[1]][ref-1] |
 | **2026/12/14 18:38** | `RedisLabs/terraform-provider-rediscloud` でPR #1237がマージされる（侵害開始前）[[3]][ref-3] |
-| **2026/12/14 18:45:00** | `fcostaoliveira` が `RediSearch/RediSearch` でブランチ `i27620-secret-audit-20261215` を作成・削除し、18:45:20に `echo hi` を実行するテスト用ワークフロー（コミットメッセージ `probe`）をプッシュ |
-| **2026/12/14 18:46:05** | `fcostaoliveira` が16進ダンプ版ワークフローを `RediSearch`、`ftsb`、`jsonpath_rs`、`RedisJSON`、`RedisTimeSeries` へ順次プッシュ開始。18:46:34に `reouvensmadja` が `terraform-provider-rediscloud` で同名ブランチを作成し2〜3秒で削除 |
-| **2026/12/14 18:48:27** | `reouvensmadja` のタグプッシュにより `terraform-provider-rediscloud` v2.21.0のリリースワークフローが起動。18:48:47には `fcostaoliveira` が `RediSearch` へ初回の書き戻し（write-back）版ワークフローをプッシュ（未設定変数 `$BRANCH` の不具合あり） |
-| **2026/12/14 18:50:37** | `fcostaoliveira` が `redis/docs`、`redis/memtier_benchmark`（`Build` 環境ジョブ含む）、`redis/redis-benchmarks-specification`、`redis/vector-db-benchmark`（`build`・`staging` 環境ジョブ含む）へ16進ダンプ版をプッシュ |
+| **2026/12/14 18:45:00** | 従業員Aのアカウントが `RediSearch/RediSearch` でブランチ `i27620-secret-audit-20261215` を作成・削除し、18:45:20に `echo hi` を実行するテスト用ワークフロー（コミットメッセージ `probe`）をプッシュ |
+| **2026/12/14 18:46:05** | 従業員Aのアカウントが16進ダンプ版ワークフローを `RediSearch`、`ftsb`、`jsonpath_rs`、`RedisJSON`、`RedisTimeSeries` へ順次プッシュ開始。18:46:34に従業員Bのアカウントが `terraform-provider-rediscloud` で同名ブランチを作成し2〜3秒で削除 |
+| **2026/12/14 18:48:27** | 従業員Bのアカウントによるタグプッシュで `terraform-provider-rediscloud` v2.21.0のリリースワークフローが起動。18:48:47には従業員Aのアカウントが `RediSearch` へ初回の書き戻し（write-back）版ワークフローをプッシュ（未設定変数 `$BRANCH` の不具合あり） |
+| **2026/12/14 18:50:37** | 従業員Aのアカウントが `redis/docs`、`redis/memtier_benchmark`（`Build` 環境ジョブ含む）、`redis/redis-benchmarks-specification`、`redis/vector-db-benchmark`（`build`・`staging` 環境ジョブ含む）へ16進ダンプ版をプッシュ |
 | **2026/12/14 18:53:29** | 攻撃者がターゲットブランチ名をハードコードした修正版write-backワークフローを `RedisJSON` へ初回プッシュ。以降18:55〜18:59にかけて対象9リポジトリへ再投入 |
-| **2026/12/14 18:56:04** | `reouvensmadja` が `terraform-provider-rediscloud` で2回目のブランチ作成・削除を実施。18:56:07に `github-actions[bot]` により `v2.21.0` が公開[[6]][ref-6] |
-| **2026/12/14 18:57:12** | `reouvensmadja` が `terraform-provider-rediscloud` で3回目のブランチ作成・削除を実施（同秒に `fcostaoliveira` が `RedisTimeSeries` ブランチを作成）[[3]][ref-3] |
-| **2026/12/14 19:00:19** | `fcostaoliveira` が `vector-db-benchmark` で最後のブランチ削除を完了。同日中にRedis社は侵害されたGitHubトークンを失効[[1]][ref-1] |
+| **2026/12/14 18:56:04** | 従業員Bのアカウントが `terraform-provider-rediscloud` で2回目のブランチ作成・削除を実施。18:56:07に `github-actions[bot]` により `v2.21.0` が公開[[6]][ref-6] |
+| **2026/12/14 18:57:12** | 従業員Bのアカウントが `terraform-provider-rediscloud` で3回目のブランチ作成・削除を実施（同秒に従業員Aのアカウントが `RedisTimeSeries` ブランチを作成）[[3]][ref-3] |
+| **2026/12/14 19:00:19** | 従業員Aのアカウントが `vector-db-benchmark` で最後のブランチ削除を完了。同日中にRedis社は侵害されたGitHubトークンを失効[[1]][ref-1] |
 | **2026/12/15** | Redis社がインシデント対象として把握した208リポジトリすべてでGitHub Actionsの無効化を確認 |
 | **2026/12/16** | Aikido Securityが不正活動を特定してRedis社へ通知し、最初の公開レポートを発表[[2]][ref-2]。同日16:14 UTCにRedis社が公式発表を公開し、18:00 UTCにAPT/RPM署名鍵の刷新・AWS KMS移行および `packages.redis.io` の再署名完了を公表[[1]][ref-1] |
 
@@ -97,7 +97,7 @@ flowchart TD
     Creds --> Backup["バックアップストレージへアクセス"]
     Backup --> DBLeak["エントリーレベルDB 26件 (8.4 MB) のバックアップ取得"]
 
-    Creds --> GH["侵害GitHubトークン2件 (fcostaoliveira / reouvensmadja)"]
+    Creds --> GH["侵害GitHubトークン2件 (従業員A / 従業員B)"]
     GH --> Internal["Redis内部リポジトリ群"]
     Internal --> IntExec["ワークフロー実行・限定的な認証情報が露出 (公式確認)"]
 
@@ -105,11 +105,11 @@ flowchart TD
     Public --> PubPayload["27コミット投入 (16進ダンプ版 / 書き戻し版) 後にブランチ・履歴削除"]
     PubPayload --> EnvRisk["memtier_benchmark の Build 環境 (packages.redis.io 署名鍵) 等が標的"]
 
-    GH --> TF["terraform-provider-rediscloud (reouvensmadja)"]
+    GH --> TF["terraform-provider-rediscloud (従業員B)"]
     TF --> TFBranch["ブランチ作成・3秒以内削除を3回 (ワークフロー未投入)"]
 ```
 
-`reouvensmadja` が `terraform-provider-rediscloud` でブランチを作成・削除するにとどまりワークフローファイルをプッシュできなかった理由について、StepSecurityは「`workflow` 権限を持たないGitHubトークンはブランチ作成はできても `.github/workflows/` 配下へのプッシュができないため」という可能性を指摘している[[3]][ref-3]。
+従業員Bのアカウントが `terraform-provider-rediscloud` でブランチを作成・削除するにとどまりワークフローファイルをプッシュできなかった理由について、StepSecurityは「`workflow` 権限を持たないGitHubトークンはブランチ作成はできても `.github/workflows/` 配下へのプッシュができないため」という可能性を指摘している[[3]][ref-3]。
 
 ### 2. 投入されたGitHub Actionsワークフローの仕組み
 
