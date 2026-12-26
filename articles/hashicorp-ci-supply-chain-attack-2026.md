@@ -9,11 +9,11 @@ published: true
 ## 概要
 
 - **何が起きたか**: 2026年12月5日（UTC）、HashiCorp社の自動化用GitHubボットアカウント2件（`hc-github-team-secure-vault-core` および `hashibot-web`）が侵害され、`Vault`、`Packer`、`dev-portal`、主要クラウド向けTerraformプロバイダーを含む12の公開リポジトリに対して、CI/CDシークレットやクラウドIDトークンを窃取するワークフローおよびテストコードがプッシュされた[[2]][ref-2]。
-- **主な影響とリスク**: 実行ログの分析により、少なくとも6つのリポジトリ（`terraform-provider-hcp` を含めると7つ）から認証情報が外部へ送信されたか、アーティファクト・公開ジョブログに露出したことが確認されている。露出した情報には、プロダクション・ステージング用のリリース署名鍵、署名サービス「Signore」の認証情報、Terraform Registry同期トークン、Artifactoryトークン、開発者ポータル向けVercel APIトークンが含まれ、攻撃者が正規に署名された不正な新規リリースを配信できるリスクが指摘されている[[2]][ref-2]。一方、2026年12月7日時点のHashiCorp公式発表では、公開済みの公式リリースが侵害された証拠は確認されていない[[1]][ref-1]。
-- **利用者が取るべき対応**: HashiCorpによる調査および署名鍵・認証情報のローテーション完了が確認されるまで、Terraform本体・プロバイダーやVault、Packer、Consul等の自動アップグレードを一時停止し、利用している各製品のバージョン固定（Terraformプロバイダーでは `.terraform.lock.hcl` の活用）と公式チャネルでの検証を行う必要がある[[1]][ref-1]。
+- **主な影響とリスク**: 実行ログの分析により、少なくとも6つのリポジトリ（`terraform-provider-hcp` を含めると7つ）から認証情報が外部へ送信されたか、アーティファクト・公開ジョブログに露出したことが確認されている[[2]][ref-2]。さらに調査の過程で、一部顧客組織の **HCP Terraform（旧Terraform Cloud）** APIトークンに不正利用の疑いが確認されたため、12月9日にHCP Terraformサービスが一時停止された[[1]][ref-1]。その後、12月15日〜17日の最終更新において、HashiCorpは「署名鍵（Signore含む）の侵害・流出や公式リリースの改ざんの証拠は確認されず、主要製品・公式プロバイダー・パッケージはすべて真正と検証完了」「HCP Terraformのプラットフォーム・暗号基盤侵害による顧客データへの不正アクセスの証拠なし」と報告し、サービスを完全復旧した[[1]][ref-1]。
+- **利用者が取るべき対応**: HCP Terraformの復旧に伴い、安全のため全ワークスペースの `auto-apply` が無効化されているため、利用者は必要に応じて管理画面から再有効化を行う必要がある。また、Standard / Premium Tier向けに監査ログの保持期間が2026年11月26日分まで延長（12月28日まで）されており、不審な操作がないか確認することが推奨される[[1]][ref-1]。
 
 :::message
-本記事は 2026年12月8日 時点のHashiCorp公式セキュリティアドバイザリ（HCSEC-2026-64）およびセキュリティベンダーの分析レポートに基づいている。調査は継続中であり、今後の公式発表により内容が更新される可能性がある。
+本記事は 2026年12月8日 時点の分析をベースに、2026年12月17日最終更新のHashiCorp公式セキュリティアドバイザリ（HCSEC-2026-64）の調査完了・HCP Terraform復旧報告を反映（2026年12月26日追記）したものである。
 :::
 
 ## 影響範囲とHashiCorpの対応状況
@@ -69,7 +69,11 @@ HashiCorp公式発表およびセキュリティベンダーの調査ログか�
 | **2026/12/05 18:47〜19:09** | 12/06 03:47〜04:09 | `hashibot-web` が単独で `dev-portal` に介入。スクリプト置換後の `register-preview-url.yml` 手動実行および `next.config.ts` 改変によるVercelプレビュービルド経由で認証情報を `webhook[.]site` へ送信 [[2]][ref-2] |
 | **2026/12/05 19:54** | 12/06 04:54 | `hashibot-web` が `packer` に `ci/awsex-17396`（`ci-exfil-17396.yml`）をプッシュし、受入テスト用AWS認証情報を16進エンコードして公開ジョブログに出力 [[3]][ref-3] |
 | **2026/12/05（時刻非公表）** | 12/05〜12/06 | HashiCorpがCIシステムにおける悪意ある可能性のある活動を検知し、調査および封じ込め措置を開始 [[1]][ref-1] |
-| **2026/12/07 18:51** | 12/08 03:51 | HashiCorpが公式アドバイザリ **HCSEC-2026-64** を公開。新規ソフトウェアリリースの制限措置と利用者向けの予防措置を発表 |
+| **2026/12/07 18:51** | 12/08 03:51 | HashiCorpが公式アドバイザリ **HCSEC-2026-64** を公開。新規ソフトウェアリリースの制限措置と利用者向けの予防措置を発表[[1]][ref-1] |
+| **2026/12/08 21:49** | 12/09 06:49 | `Signore1` 署名鍵の侵害・流出なし、12月4日〜8日の不正署名なし、およびVaultバイナリの整合性検証完了を公表 |
+| **2026/12/09 16:13** | 12/10 01:13 | 一部顧客組織の **HCP Terraform** APIトークン不正利用の疑いを受け、CI事案との関連を排除できない段階の予防措置としてHCP Terraformサービスを一時停止（セルフホスト版は影響外） |
+| **2026/12/15 05:33** | 12/15 14:33 | **HCP Terraformを完全復旧**（全ワークスペースの `auto-apply` を無効化、監査ログ保持を11月26日分まで延長）。ホスティング・デプロイ基盤を再構築し、全内部鍵をローテーション、**HashiCorp GitHub Organizationから全ボットを削除**。あわせて署名鍵の侵害なし・12月4日〜12日の不正署名なし、Vault/Terraform/Packer/Boundary/Consul/Nomad/Vagrant・公式プロバイダー・コンテナイメージ等の全公式チャネルの真正性検証完了を公表 |
+| **2026/12/17 20:22** | 12/18 05:22 | **HCP Terraformの顧客データ調査を完了**。プラットフォームや暗号基盤の侵害による顧客データへの不正アクセスの証拠はなく、問題となったAPIトークンは既存権限の範囲内で使用されていたと結論（HCP Terraformはトークン原本を保存せずHMAC-SHA512ハッシュのみ保持） |
 
 ## 攻撃の手口と技術的分析
 
@@ -286,10 +290,15 @@ app.lhr[.]life
 
 ## 参考資料・出典一覧
 
-1. [HashiCorp Discuss - HCSEC-2026-64 - Security Update Regarding HashiCorp CI Systems][ref-1]
+1. [HashiCorp Discuss - HCSEC-2026-64 - Security Update Regarding HashiCorp CI Systems (Updated: December 17, 2026)][ref-1]
 2. [Aikido Security - Stolen HashiCorp release keys put Terraform and Vault users at risk][ref-2]
 3. [SafeDep - Two HashiCorp Bots Pushed Secret-Stealing Code to 12 Repositories][ref-3]
 
-[ref-1]: https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems/78844
+## 更新履歴
+
+- **2026年12月8日**: 初版公開
+- **2026年12月26日**: 公式アドバイザリ `HCSEC-2026-64` の12月17日最終更新（HCP Terraformの一時停止・完全復旧、GitHub Organizationからの全ボット削除、署名鍵および全公式リリースチャネルの真正性検証完了、HCP Terraform顧客データ調査完了）を反映
+
+[ref-1]: https://discuss.hashicorp.com/t/hcsec-2026-64-security-update-regarding-hashicorp-ci-systems-updated-december-17-2026/78844
 [ref-2]: https://www.aikido.dev/blog/stolen-hashicorp-release-keys-users-at-risk
 [ref-3]: https://safedep.io/blog/hashicorp-ci-bot-secret-theft

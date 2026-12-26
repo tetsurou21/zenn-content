@@ -13,7 +13,7 @@ published: true
 - **対策**: 主要Webブラウザ（Chrome、Firefox、Safari、Edge）には緊急のブロックリスト（CRLSet / OneCRL等）が自動配信済みである[[5]][ref-5][[11]][ref-11][[12]][ref-12][[13]][ref-13]。しかし、**ブラウザ以外のCLIツール（`curl`、`git`）、Linuxの `ca-certificates`、コンテナイメージ、および独自のトラストストアを内蔵する言語ランタイム（Python `certifi`、Node.js、Go、Rust `webpki-roots` 等）・開発ツール（JetBrains IDE等）・Electron製アプリ（VS Code、Obsidian、Slack等）は自動保護されない**ため、システム管理者および開発者による個別のパッケージ更新・再ビルドが必須である[[1]][ref-1][[2]][ref-2][[29]][ref-29]。
 
 :::message
-本記事は 2026年10月31日 時点の公式発表および一次情報に基づいている。最新のパッチ提供状況や緩和策については各ベンダーの公式アドバイザリを確認してほしい。
+本記事は 2026年10月31日 時点の公式発表および一次情報に基づき執筆し、2026年12月26日 時点で11月以降の続報（Chrome等による `emSign Root CA - G1` 不信任、11月10日のFull Incident ReportにおけるRSA-4096中間CA 8件への影響拡大）を追記したものである。
 :::
 
 ## 被害・影響範囲と各環境の対応状況
@@ -416,6 +416,14 @@ sudo chmod 644 "$F"
   インターネットに接続されており自動ルート証明書更新（CTL）が有効なWindows環境は保護済みだが、閉域網や自動CTL更新を無効化しているサーバーでは、定例外更新プログラム **`KB5134133`** を適用するか、`emudhra.we-have-a-problem.com` リポジトリで提供されているPowerShellスクリプト（`Block-EmudhraCompromisedCA.ps1`）を用いて16枚の証明書を「信頼されない証明書（`LocalMachine\Disallowed`）」ストアへ登録する[[1]][ref-1][[13]][ref-13][[14]][ref-14]。
 
 
+## 2026年11月以降の続報（RSA中間CAへの影響拡大とルート不信任）（追記）
+
+10月末の初動対応以降、11月から12月にかけて根本原因の完全報告、RSA-4096中間CAへの影響拡大、および残存ルートCAに対する各ブラウザ・OSの不信任（distrust）が進展した。
+
+- **Chromeによる `emSign Root CA - G1` の段階的不信任（2026年11月4日発表）**: GoogleはChrome Root Storeの保護措置として、`CN=emSign Root CA - G1` へ検証チェーンが繋がるTLSサーバー証明書のうち、最古のSCT（Signed Certificate Timestamp）が **2026年11月16日 23:59:59 UTCより後** のものについて、Chrome 153以降でデフォルト不信任とする方針を公表した（同日時以前のSCTを持つ既存証明書は対象外）[[11]][ref-11]。
+- **Full Incident Report公表とRSA-4096中間CA 8件への影響拡大（2026年11月10日）**: eMudhraはMozilla Bugzilla（`Bug 2083449` Comment #82）にて詳細インシデントレポートを提出した[[5]][ref-5]。2025年4月30日の鍵生成セレモニーにおいて、異なるHSMベンダー（UtimacoからCrypto4A）への移行を目的としたカスタムPythonスクリプトによるwrap/unwrap処理を実施した際、ECDSA P-384 8件（G3B/G3C）の秘密鍵が切り捨てられただけでなく、当初「影響なし」と説明していた **RSA-4096 8件（G2B/G2C）についても同一のホスト側処理によりPythonプロセスの揮発性メモリ上で秘密鍵属性（`CKA_PRIVATE_EXPONENT`、`CKA_PRIME_1` 等）が扱われていた**ことが判明し、CPS §6.2.6への適合を実証できない状態であったと報告された（計16中間CA）。
+- **Microsoftによるルート削除および追加報告の状況（2026年11月〜12月）**: Bugzilla上では、Microsoft WindowsおよびEdgeが11月16日に `emSign Root CA - G1` をルートプログラムから削除した旨が報告されている（Comment #105）。また、12月13日時点（Comment #107）では、KPMGによる独立レビュー（12月4日期限）などeMudhraが掲げたアクションアイテムの期限超過に対し、コミュニティ側から追加報告を求める指摘が続いている[[5]][ref-5]。
+
 ## 参考資料・出典一覧
 
 1. [eMudhra Intermediate CA Compromise (emudhra.we-have-a-problem.com)][ref-1]
@@ -450,6 +458,11 @@ sudo chmod 644 "$F"
 30. [Visual Studio Code October 2026 (v1.143.1 Recovery Release Notes)][ref-30]
 31. [Obsidian Changelog - Obsidian 1.14.5 Desktop (Public)][ref-31]
 32. [GitHub - microsoft/vscode PR #342838: chore: bump electron@43.7.7-15743441][ref-32]
+
+## 更新履歴
+
+- **2026年10月31日**: 初版公開
+- **2026年12月26日**: 11月以降の続報（Chrome 153以降による `emSign Root CA - G1` の段階的不信任、11月10日のFull Incident Reportで判明したRSA-4096中間CA 8件への影響拡大、Microsoftによるルート削除報告等）を追記
 
 [ref-1]: https://emudhra.we-have-a-problem.com/
 [ref-2]: https://emudhra.we-have-a-problem.com/apple.html
